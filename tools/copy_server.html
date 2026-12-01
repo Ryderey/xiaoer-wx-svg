@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>公众号 SVG 一键复制</title>
+<style>
+:root{--paper:#f5f1e8;--ink:#25343a;--muted:#6f7b76;--line:#dcd6c8;--accent:#2f6d6a;--card:#fff;--warn:#fff8ea}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:28px 20px 60px}
+h1{margin:0 0 6px;font-size:30px}
+.sub{margin:0 0 22px;color:var(--muted)}
+.toolbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;background:rgba(245,241,232,.96);border-bottom:1px solid var(--line)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 18px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{border-color:var(--accent);background:var(--accent);color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#status{margin-left:auto;color:var(--accent);font-size:14px}
+#drop{margin-top:24px;padding:70px 20px;border:2px dashed var(--line);border-radius:14px;text-align:center;background:rgba(255,255,255,.45)}
+#drop strong{display:block;font-size:22px;margin-bottom:6px}
+#drop span{color:var(--muted)}
+#drop.over{border-color:var(--accent);background:#e9f2ef}
+#warn{display:none;margin-top:16px;padding:12px 14px;border:1px solid #d9a441;border-radius:8px;background:var(--warn);font-size:14px}
+#phoneWrap{display:flex;justify-content:center;margin-top:24px}
+#phoneWrap[hidden]{display:none}
+.phone{width:375px;max-width:100%;padding:12px;border-radius:30px;background:#111;box-shadow:0 24px 60px rgba(37,52,58,.25)}
+.screen{height:720px;overflow-y:auto;border-radius:20px;background:#fff}
+#art{min-height:100%}
+footer{margin-top:28px;color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>公众号 SVG 一键复制</h1>
+  <p class="sub">选择本地 article.html，预览后点击复制。文章只在你的浏览器里，不会上传。</p>
+  <div class="toolbar">
+    <label class="btn primary">选择 article.html<input id="file" type="file" accept=".html,.htm" hidden></label>
+    <button class="btn" id="copy" disabled>复制到公众号</button>
+    <button class="btn" id="replay" disabled>重播</button>
+    <span id="status">请选择或拖入文章</span>
+  </div>
+  <section id="drop">
+    <strong>把 article.html 拖到这里</strong>
+    <span>也可以点击上方「选择 article.html」</span>
+  </section>
+  <div id="warn"></div>
+  <section id="phoneWrap" hidden>
+    <div class="phone"><div class="screen"><div id="art"></div></div></div>
+  </section>
+  <footer>复制后前往公众号后台，在正文里按 Ctrl+V。关闭启动窗口或按 Ctrl+C 可停止服务。</footer>
+</main>
+<script>
+const fileInput = document.getElementById('file');
+const copyBtn = document.getElementById('copy');
+const replayBtn = document.getElementById('replay');
+const statusEl = document.getElementById('status');
+const drop = document.getElementById('drop');
+const phoneWrap = document.getElementById('phoneWrap');
+const art = document.getElementById('art');
+const warn = document.getElementById('warn');
+let source = '';
+let fileName = '';
+
+function setStatus(text) { statusEl.textContent = text; }
+
+function normalizeHtml(text) {
+  if (/<(?:html|body)(?:\s|>)/i.test(text)) {
+    return new DOMParser().parseFromString(text, 'text/html').body.innerHTML;
+  }
+  return text;
+}
+
+function loadText(text, name) {
+  source = normalizeHtml(text).trim();
+  fileName = name;
+  drop.style.display = 'none';
+  phoneWrap.hidden = false;
+  copyBtn.disabled = false;
+  replayBtn.disabled = false;
+  setStatus(`已载入 ${name}`);
+  if (/file:\/\/|href="(?!https?:)[^"]+\.(?:jpe?g|png|gif|webp)/i.test(source)) {
+    warn.style.display = 'block';
+    warn.textContent = '⚠️ 文章里有本地图片，粘贴后可能丢失；请先改用微信图床链接。';
+  } else {
+    warn.style.display = 'none';
+  }
+  replay();
+}
+
+function loadFile(file) {
+  if (!file) return;
+  if (!/\.html?$/i.test(file.name)) {
+    setStatus('请选择 .html 或 .htm 文件');
+    return;
+  }
+  file.text().then(text => loadText(text, file.name)).catch(() => setStatus('读取文件失败'));
+}
+
+function replay() {
+  if (!source) return;
+  art.innerHTML = '';
+  setTimeout(() => { art.innerHTML = source; }, 0);
+}
+
+function legacyCopy(html) {
+  const box = document.createElement('div');
+  box.contentEditable = 'true';
+  box.style.cssText = 'position:fixed;left:-9999px;top:0;width:375px';
+  box.innerHTML = html;
+  document.body.appendChild(box);
+  const range = document.createRange();
+  range.selectNodeContents(box);
+  const selection = getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
+  const ok = document.execCommand('copy');
+  selection.removeAllRanges();
+  box.remove();
+  return ok;
+}
+
+async function copyHtml() {
+  if (!source) return;
+  try {
+    if (navigator.clipboard && window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([source], {type: 'text/html'}),
+        'text/plain': new Blob([source], {type: 'text/plain'})
+      })]);
+    } else if (!legacyCopy(source)) {
+      throw new Error('copy failed');
+    }
+    setStatus('已复制，去公众号编辑器里粘贴');
+  } catch (_) {
+    setStatus(legacyCopy(source) ? '已复制，去公众号编辑器里粘贴' : '复制失败，请更换 Chrome / Edge 重试');
+  }
+}
+
+fileInput.addEventListener('change', () => loadFile(fileInput.files[0]));
+copyBtn.addEventListener('click', copyHtml);
+replayBtn.addEventListener('click', replay);
+['dragenter', 'dragover'].forEach(event => drop.addEventListener(event, e => {
+  e.preventDefault();
+  drop.classList.add('over');
+}));
+['dragleave', 'drop'].forEach(event => drop.addEventListener(event, e => {
+  e.preventDefault();
+  drop.classList.remove('over');
+}));
+drop.addEventListener('drop', e => loadFile(e.dataTransfer.files[0]));
+</script>
+</body>
+</html>
